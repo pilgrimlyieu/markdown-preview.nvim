@@ -27,7 +27,8 @@ function openSeparately(link: Element) {
 
 /** Keep real hrefs so copying links, middle clicks and modifier clicks work. */
 export function prepareLinks(content: ParentNode, bufnr: number, documentPath: string | null) {
-  for (const link of content.querySelectorAll<HTMLElement | SVGElement>('a')) {
+  const links = [...(content instanceof Element && content.matches('a') ? [content] : []), ...content.querySelectorAll<HTMLElement | SVGElement>('a')]
+  for (const link of links) {
     if (link.dataset.previewLinkReady) continue
     const href = link.getAttribute('href') ?? link.getAttributeNS('http://www.w3.org/1999/xlink', 'href')
     if (href === null) continue
@@ -48,7 +49,8 @@ export function prepareLinks(content: ParentNode, bufnr: number, documentPath: s
     if (!markdown) openSeparately(link)
   }
 
-  for (const img of content.querySelectorAll<HTMLImageElement>('img[src]')) {
+  const images = [...(content instanceof HTMLImageElement && content.hasAttribute('src') ? [content] : []), ...content.querySelectorAll<HTMLImageElement>('img[src]')]
+  for (const img of images) {
     if (img.dataset.previewImageReady) continue
     img.dataset.previewImageReady = 'true'
     const src = img.getAttribute('src') || ''

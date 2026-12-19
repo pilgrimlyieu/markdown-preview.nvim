@@ -1,8 +1,7 @@
-import type MarkdownIt from 'markdown-it'
-import type StateBlock from 'markdown-it/lib/rules_block/state_block.mjs'
-import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs'
+import type { MarkdownIt } from 'markdown-it'
+import type { StateBlock, StateInline } from 'markdown-it'
 import { escape } from './utils'
-import type { KatexRenderer } from './types'
+import type { KatexRenderer, MathRenderEnvironment } from './types'
 
 interface MathOptions extends Record<string, unknown> {
   displayMode?: boolean
@@ -172,18 +171,19 @@ export default function mathPlugin(md: MarkdownIt, options: MathOptions = {}, ka
   md.block.ruler.after('blockquote', 'math_block', mathBlock, {
     alt: ['paragraph', 'reference', 'blockquote', 'list']
   })
-  md.renderer.rules.math_inline = (tokens, idx) => {
+  const render = (latex: string, displayMode: boolean, env: MathRenderEnvironment = {}) => {
+    env.math = true
+    env.mhchem ||= /\\(?:ce|pu)\s*\{/.test(latex)
     const renderOptions = {
       ...baseOptions,
-      displayMode: baseOptions.displayMode ?? false
+      displayMode: baseOptions.displayMode ?? displayMode
     }
-    return renderLatex(katexRenderer, tokens[idx].content, renderOptions)
+    return renderLatex(katexRenderer, latex, renderOptions)
   }
-  md.renderer.rules.math_block = (tokens, idx) => {
-    const renderOptions = {
-      ...baseOptions,
-      displayMode: baseOptions.displayMode ?? true
-    }
-    return `<p>${renderLatex(katexRenderer, tokens[idx].content, renderOptions)}</p>\n`
+  md.renderer.rules.math_inline = (tokens, idx, _options, env) => {
+    return render(tokens[idx].content, false, env)
+  }
+  md.renderer.rules.math_block = (tokens, idx, _options, env) => {
+    return `<p>${render(tokens[idx].content, true, env)}</p>\n`
   }
 }

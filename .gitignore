@@ -76,3 +76,6 @@ app/.next/
 app/bin/
 app/lib/
 app/out/
+app/runtime.json
+app/.install-*/
+dist/

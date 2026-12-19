@@ -22,8 +22,9 @@ type Route = ((req: PreviewRequest, res: http.ServerResponse, next: Next) => unk
 const routes: Route[] = []
 
 // Everything is served out of `app/`, which is one level up from `app/lib/`.
-// Resolving from __dirname keeps the server independent of its cwd.
-const APP_ROOT = path.resolve(__dirname, '..')
+// The launcher supplies the root for portable bundles; modules used in tests
+// resolve beside their compiled files. Neither path depends on the cwd.
+const APP_ROOT = process.env.NVIM_MKDP_APP_ROOT || path.resolve(__dirname, '..')
 const OUT_DIR = path.join(APP_ROOT, 'out')
 
 const CACHE_POLICIES = {

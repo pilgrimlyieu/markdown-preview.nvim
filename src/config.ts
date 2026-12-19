@@ -1,4 +1,4 @@
-import { NeovimClient } from '@chemzqm/neovim'
+import { Neovim } from '@chemzqm/neovim'
 
 /**
  * Mirror of the Lua config table, published as `g:mkdp_config` by
@@ -29,7 +29,7 @@ export interface PreviewConfig {
 
 const EMPTY: PreviewConfig = {}
 
-export async function getConfig(nvim: NeovimClient): Promise<PreviewConfig> {
+export async function getConfig(nvim: Neovim): Promise<PreviewConfig> {
   const value = await nvim.getVar('mkdp_config')
   return value && typeof value === 'object' && !Array.isArray(value)
     ? value as PreviewConfig

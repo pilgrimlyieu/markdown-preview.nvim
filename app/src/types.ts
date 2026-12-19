@@ -1,4 +1,4 @@
-import type MarkdownIt from 'markdown-it'
+import type { MarkdownIt } from 'markdown-it'
 import type { LanguageRegistration } from 'shiki/types'
 import type { FilePresentation } from '../../src/project-contract'
 
@@ -61,6 +61,11 @@ export interface PreviewSocket {
 
 export interface KatexRenderer {
   renderToString: (latex: string, options?: Record<string, unknown>) => string
+}
+
+export interface MathRenderEnvironment extends Record<PropertyKey, unknown> {
+  math?: boolean
+  mhchem?: boolean
 }
 
 export interface Highlighter {

@@ -1,16 +1,16 @@
-import type { KatexRenderer, MarkdownRendererModule, PreviewOptions, PreviewPayload, PreviewSocket, ScrollPayload } from './types'
+import type { KatexRenderer, MarkdownRendererModule, MathRenderEnvironment, PreviewOptions, PreviewPayload, PreviewSocket, ScrollPayload } from './types'
 import { HighlightClient } from './highlight-client'
 import createPreviewSocket from './preview-socket'
 import { PreviewNavigation } from './preview-navigation'
 import { PreviewControls } from './preview-controls'
 import scrollToLine from './scroll'
 import { boolOption } from './utils'
+import { invalidateContent, updateContent } from './content-dom'
 
 const SEQUENCE_DIAGRAM_SCRIPTS = [
   '/_static/underscore-min.js',
   '/_static/webfont.js',
   '/_static/snap.svg.min.js',
-  '/_static/tweenlite.min.js',
   '/_static/sequence-diagram-min.js'
 ]
 const FLOWCHART_SCRIPTS = [
@@ -21,10 +21,6 @@ const FLOWCHART_SCRIPTS = [
 const IDLE_RENDER_TIMEOUT = 500
 
 const lazyScriptLoads = new Map<string, Promise<void>>()
-
-const contentUsesMath = (source: string) => source.indexOf('$') !== -1
-
-const contentUsesMhchem = (source: string) => /\\(?:ce|pu)\s*\{/.test(source)
 
 function loadLazyScript(src: string) {
   const cached = lazyScriptLoads.get(src)
@@ -105,7 +101,8 @@ export class PreviewApp {
   private markdownRendererKey = ''
   private markdownRenderer: ReturnType<MarkdownRendererModule['createMarkdownRenderer']> | null = null
   private pendingRenderUpgrades: Record<string, number | null> = {}
-  private enhancedDisposers: Array<() => void> = []
+  private enhancedDisposers = new Map<HTMLElement, () => void>()
+  private contentOptionsKey = ''
   private bufnr = -1
   private socket: PreviewSocket | null = null
   private navigation: PreviewNavigation | null = null
@@ -131,7 +128,10 @@ export class PreviewApp {
     this.navigation = new PreviewNavigation(this.contentNode, {
       connect: bufnr => this.startSocket(bufnr),
       render: (payload, newDocument, image) => {
-        if (newDocument) this.preContent = null
+        if (newDocument) {
+          this.preContent = null
+          this.contentOptionsKey = ''
+        }
         this.onRefreshContent(payload, image)
       },
       location: location => this.controls?.update(location)
@@ -184,8 +184,8 @@ export class PreviewApp {
     return renderer
   }
 
-  private mathDependenciesReady(source: string) {
-    return this.katexRenderer && (!contentUsesMhchem(source) || this.mhchemReady)
+  private mathDependenciesReady(needsMhchem: boolean) {
+    return this.katexRenderer && (!needsMhchem || this.mhchemReady)
   }
 
   private rendererKey(options: PreviewOptions, katexReady: boolean) {
@@ -319,13 +319,13 @@ export class PreviewApp {
       ? [...nodes].filter(node => this.contentNode.contains(node))
       : []
 
-    const mermaidNodes = this.contentNode.querySelectorAll<HTMLElement>('.mermaid')
+    const mermaidNodes = this.contentNode.querySelectorAll<HTMLElement>('.mermaid:not(svg):not([data-processed])')
     if (mermaidNodes.length) {
       tasks.push(
-        import('mermaid').then((module) => {
+        import('./mermaid-renderer').then(async (module) => {
+          const mermaid = await module.default()
           const nodes = current(mermaidNodes)
           if (!nodes.length) return
-          const mermaid = module.default
           const mermaidTheme = this.theme === 'dark' ? 'dark' : 'default'
           const mermaidConfig = {
             startOnLoad: false,
@@ -335,15 +335,23 @@ export class PreviewApp {
           mermaid.initialize({
             ...mermaidConfig
           })
-          return mermaid.run({ nodes, suppressErrors: true })
+          const math = nodes.some(node => /\$\$[\s\S]*\$\$/.test(node.textContent || ''))
+            ? mermaid.preload({ math: true }) : Promise.resolve()
+          return Promise.all([math, mermaid.run({ nodes })]).catch(() => {
+            // run() marks errors as processed too. Redraw this batch on the
+            // next edit so a failed resource or diagram is not frozen forever.
+            for (const node of nodes) invalidateContent(this.contentNode, node)
+          })
         })
       )
     }
     const charts = this.contentNode.querySelectorAll<HTMLCanvasElement>('canvas.chartjs')
     if (charts.length) {
       tasks.push(import('./chart-renderer').then((module) => {
-        const dispose = module.default(current(charts))
-        if (dispose) this.enhancedDisposers.push(dispose)
+        for (const chart of current(charts)) {
+          const dispose = module.default([chart])
+          if (dispose) this.enhancedDisposers.set(chart, dispose)
+        }
       }))
     }
     const plantuml = this.contentNode.querySelectorAll<HTMLElement>('.plantuml-diagram')
@@ -358,7 +366,7 @@ export class PreviewApp {
     if (flowcharts.length) {
       tasks.push(loadLazyScripts(FLOWCHART_SCRIPTS).then(() => markdownRenderer.renderFlowchart(current(flowcharts))))
     }
-    const dots = this.contentNode.querySelectorAll<HTMLElement>('.dot')
+    const dots = [...this.contentNode.querySelectorAll<HTMLElement>('.dot')].filter(node => !node.querySelector('svg'))
     if (dots.length) {
       tasks.push(markdownRenderer.renderDot(dots))
     }
@@ -366,9 +374,11 @@ export class PreviewApp {
     await Promise.all(tasks)
   }
 
-  private clearEnhancedBlocks() {
-    for (const dispose of this.enhancedDisposers.splice(0)) {
+  private clearEnhancedBlocks(all = true) {
+    for (const [node, dispose] of this.enhancedDisposers) {
+      if (!all && this.contentNode.contains(node)) continue
       try { dispose() } catch (error) { console.error(error) }
+      this.enhancedDisposers.delete(node)
     }
   }
 
@@ -398,6 +408,7 @@ export class PreviewApp {
     this.invalidatePendingRender()
     this.bufnr = bufnr
     this.preContent = null
+    this.contentOptionsKey = ''
     this.latestScroll = null
 
     const previousSocket = this.socket
@@ -483,14 +494,19 @@ export class PreviewApp {
     this.setTheme(this.resolveTheme(payload.theme))
   }
 
-  private applyRenderedContent(renderedContent: string, refreshScroll: () => void) {
+  private applyRenderedContent(renderedContent: string, refreshScroll: () => void, options: PreviewOptions = {}) {
     const template = document.createElement('template')
     template.innerHTML = renderedContent
     // Resolve resources while detached, before the browser can request them
     // against the previous document's URL or directory.
     this.navigation?.prepareContent(template.content)
-    this.clearEnhancedBlocks()
-    this.contentNode.replaceChildren(template.content)
+    const key = `${this.preOptionsKey}\0${this.theme}`
+    // Mermaid resets its ID sequence for each deterministic run. A partial
+    // redraw could duplicate IDs from retained SVGs, so rebuild that mode.
+    const reuse = this.contentOptionsKey === key && this.pageContainer.contentEditable !== 'true' && !boolOption(options.maid?.deterministicIds)
+    updateContent(this.contentNode, template.content, reuse)
+    this.contentOptionsKey = key
+    this.clearEnhancedBlocks(false)
     this.highlighter?.retain(new Set(
       [...this.contentNode.querySelectorAll<HTMLElement>('pre[data-highlight-id]')]
         .map(node => Number(node.dataset.highlightId))
@@ -527,13 +543,14 @@ export class PreviewApp {
     markdownRenderer: MarkdownRendererModule,
     options: PreviewOptions,
     source: string,
+    needsMhchem: boolean,
     applyRender: (renderedContent: string) => void
   ) {
     const clearPending = this.startRenderUpgrade('math', renderVersion)
     if (!clearPending) {
       return
     }
-    this.loadKatexRenderer(contentUsesMhchem(source))
+    this.loadKatexRenderer(needsMhchem)
       .then(() => {
         clearPending()
         if (renderVersion !== this.renderVersion) {
@@ -592,17 +609,16 @@ export class PreviewApp {
     }
 
     const renderVersion = this.invalidatePendingRender()
-    const refreshMathBlocks = contentUsesMath(newContent)
-
     const applyRender = (
       markdownRenderer: MarkdownRendererModule,
-      renderedContent: string
+      renderedContent: string,
+      env: MathRenderEnvironment
     ) => {
-      this.applyRenderedContent(renderedContent, refreshScroll)
+      this.applyRenderedContent(renderedContent, refreshScroll, options)
       this.schedulePostRender(renderVersion, markdownRenderer, options)
-      if (refreshMathBlocks && !this.mathDependenciesReady(newContent)) {
-        this.upgradeMathRendering(renderVersion, markdownRenderer, options, newContent, (nextContent) => {
-          applyRender(markdownRenderer, nextContent)
+      if (env.math && !this.mathDependenciesReady(Boolean(env.mhchem))) {
+        this.upgradeMathRendering(renderVersion, markdownRenderer, options, newContent, Boolean(env.mhchem), (nextContent) => {
+          applyRender(markdownRenderer, nextContent, env)
         })
       }
     }
@@ -615,7 +631,8 @@ export class PreviewApp {
           }
           const md = this.getMarkdownRenderer(markdownRenderer, options)
           const renderWork = () => {
-            applyRender(markdownRenderer, md.render(newContent))
+            const env: MathRenderEnvironment = {}
+            applyRender(markdownRenderer, md.render(newContent, env), env)
           }
           if (deferRender) {
             this.scheduleIdleRender(renderVersion, renderWork)

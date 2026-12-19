@@ -1,5 +1,5 @@
-import type MarkdownIt from 'markdown-it'
-import type { RenderRule } from 'markdown-it/lib/renderer.mjs'
+import type { MarkdownIt } from 'markdown-it'
+import type { RendererRule as RenderRule } from 'markdown-it'
 
 export function getFenceRenderer(md: MarkdownIt): RenderRule {
   const fence = md.renderer.rules.fence

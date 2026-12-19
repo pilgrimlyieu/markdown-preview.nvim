@@ -1,7 +1,7 @@
 // Process block-level uml diagrams
 
-import type MarkdownIt from 'markdown-it'
-import type StateBlock from 'markdown-it/lib/rules_block/state_block.mjs'
+import type { MarkdownIt } from 'markdown-it'
+import type { StateBlock } from 'markdown-it'
 import { plantumlPlaceholder, PlantumlOptions } from './plantuml-placeholder'
 
 export default function umlPlugin(md: MarkdownIt, options: PlantumlOptions = {}) {

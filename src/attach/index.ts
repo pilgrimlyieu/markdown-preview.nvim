@@ -1,4 +1,4 @@
-import { attach, Attach, NeovimClient } from '@chemzqm/neovim'
+import { attach, Attach, Neovim } from '@chemzqm/neovim'
 import { PreviewApp, PreviewPlugin } from '../app-contract'
 import createLogger from '../util/logger'
 import { dispatch, Notification } from './dispatch'
@@ -12,7 +12,7 @@ interface ResponseHandle {
 }
 
 export default function(options: Attach): PreviewPlugin {
-  const nvim: NeovimClient = attach(options)
+  const nvim: Neovim = attach(options)
 
   nvim.on('notification', (method: string, args: unknown[]) => {
     const result = dispatch(app, method, (args[0] || {}) as Notification)

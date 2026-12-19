@@ -1,30 +1,17 @@
-import type MarkdownIt from 'markdown-it'
-import getRender from 'md-it-meta/lib/meta'
+import type { StateBlock } from 'markdown-it'
+import type { MarkdownIt } from 'markdown-it'
 
-type MarkdownItWithMeta = MarkdownIt & { meta: Record<string, unknown> }
-
-export const meta = (separates?: string[][]) => {
-  if (separates === void 0) {
-    separates = [['---'], ['---']]
-  }
-  return (md: MarkdownIt) => {
-    const markdownWithMeta = md as MarkdownItWithMeta
-    markdownWithMeta.meta = markdownWithMeta.meta || {}
-    const render = getRender(markdownWithMeta, separates as [string[], string[]])
-    md.block.ruler.before(
-      'code',
-      'meta',
-      (...args) => {
-        try {
-          return Boolean(render(...args))
-        } catch(e) {
-          console.log('md-it-meta', e)
-          return false
-        }
-      },
-      {
-        alt: []
-      }
-    )
-  }
+// Hiding front matter does not require parsing it into application data.
+export const meta = () => (md: MarkdownIt) => {
+  md.block.ruler.before('code', 'meta', (state: StateBlock, start: number, end: number, silent: boolean) => {
+    if (start !== 0 || state.blkIndent !== 0 || state.tShift[start] !== 0) return false
+    const line = (n: number) => state.src.slice(state.bMarks[n], state.eMarks[n])
+    if (line(start) !== '---') return false
+    let close = start + 1
+    while (close < end && !/^(?:---|\.\.\.)$/.test(line(close))) close++
+    // An unclosed thematic break must not hide the rest of the document.
+    if (close === end) return false
+    if (!silent) state.line = close + 1
+    return true
+  }, { alt: [] })
 }

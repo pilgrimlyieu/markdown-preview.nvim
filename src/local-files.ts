@@ -1,7 +1,7 @@
 import fs from 'fs/promises'
 import path from 'path'
 import { execFileSync } from 'child_process'
-import type { NeovimClient } from '@chemzqm/neovim'
+import type { Neovim } from '@chemzqm/neovim'
 
 import type { BufferId } from './app-contract'
 import { asString } from './config'
@@ -29,7 +29,7 @@ async function exists(filename: string) {
 }
 
 export async function resolveLocalFile(
-  nvim: NeovimClient,
+  nvim: Neovim,
   bufnr: BufferId,
   filename: string,
   options: LocalFileOptions = {}
@@ -61,7 +61,7 @@ export async function resolveLocalFile(
   return exact
 }
 
-export async function readLocalDocument(nvim: NeovimClient, bufnr: BufferId, filename: string) {
+export async function readLocalDocument(nvim: Neovim, bufnr: BufferId, filename: string) {
   const resolved = await resolveLocalFile(nvim, bufnr, filename)
   if (!/\.(?:md|markdown|mdown|mkd)$/i.test(resolved)) {
     throw Object.assign(new Error('This link is not a Markdown file'), { code: 'EINVAL' })

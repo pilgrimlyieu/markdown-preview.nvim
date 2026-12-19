@@ -1,4 +1,4 @@
-import { NeovimClient, VimValue } from '@chemzqm/neovim'
+import { Neovim, VimValue } from '@chemzqm/neovim'
 
 import { BufferId, OpenEvent, PreviewPayload } from './app-contract'
 import type { FileTreeOptions } from './project-contract'
@@ -8,34 +8,34 @@ import type { FileTreeOptions } from './project-contract'
  * `lua/markdown-preview/rpc.lua`, so this file is the whole server-to-editor
  * contract.
  */
-const invoke = (nvim: NeovimClient, method: string, args: VimValue[]) =>
+const invoke = (nvim: Neovim, method: string, args: VimValue[]) =>
   nvim.lua(`return require("markdown-preview.rpc").${method}(...)`, args)
 
-export const echoError = (nvim: NeovimClient, lines: string[]) =>
+export const echoError = (nvim: Neovim, lines: string[]) =>
   invoke(nvim, 'error', [lines]).catch(() => {
     // The editor is the thing we report errors to, so there is nowhere left to go.
   })
 
-export const openUrl = (nvim: NeovimClient, url: string, { bufnr, requestId }: OpenEvent) =>
+export const openUrl = (nvim: Neovim, url: string, { bufnr, requestId }: OpenEvent) =>
   invoke(nvim, 'open_url', [url, Number(bufnr), requestId])
 
-export const serverReady = async (nvim: NeovimClient) =>
+export const serverReady = async (nvim: Neovim) =>
   invoke(nvim, 'server_ready', [await nvim.channelId])
 
 export const previewPayload = async (
-  nvim: NeovimClient,
+  nvim: Neovim,
   bufnr: BufferId,
   includeContent: boolean
 ) => await invoke(nvim, 'payload', [Number(bufnr), includeContent]) as PreviewPayload
 
-export const previewDocument = async (nvim: NeovimClient, bufnr: BufferId, filename: string) =>
+export const previewDocument = async (nvim: Neovim, bufnr: BufferId, filename: string) =>
   await invoke(nvim, 'document', [Number(bufnr), filename]) as { path: string | null, payload: PreviewPayload }
 
-export const projectContext = async (nvim: NeovimClient, bufnr: BufferId) =>
+export const projectContext = async (nvim: Neovim, bufnr: BufferId) =>
   await invoke(nvim, 'project', [Number(bufnr)]) as { root: string, options?: FileTreeOptions } | null
 
 export const projectDocument = async (
-  nvim: NeovimClient, bufnr: BufferId, filename: string, maxBytes: number, text: boolean
+  nvim: Neovim, bufnr: BufferId, filename: string, maxBytes: number, text: boolean
 ) => await invoke(nvim, 'document', [Number(bufnr), filename, { maxBytes, text }]) as
   | { source: true, path: null }
   | { source?: false, path: string, payload: PreviewPayload, tooLarge?: number }

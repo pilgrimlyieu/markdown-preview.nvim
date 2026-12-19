@@ -1,5 +1,5 @@
 import MarkdownIt from 'markdown-it'
-import emoji from 'markdown-it-emoji'
+import { full as emoji } from 'markdown-it-emoji'
 import taskLists from 'markdown-it-task-lists'
 import footnote from 'markdown-it-footnote'
 import markdownItAnchor from 'markdown-it-anchor'
@@ -86,7 +86,7 @@ export function createMarkdownRenderer (
     ...mkit
   })
   if (boolOption(hideYamlMeta)) {
-    md.use(meta([['---', '\\.\\.\\.'], ['---', '\\.\\.\\.']]))
+    md.use(meta())
   }
 
   return md

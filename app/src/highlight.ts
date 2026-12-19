@@ -135,6 +135,9 @@ export function createCodeHighlighter(options: HighlightOptions = {}): CodeHighl
         defaultColor: false,
         tokenizeMaxLineLength: 2000,
         tokenizeTimeLimit: 10,
+        // Custom embedded grammars can stop early on a cold merged scan. Keep
+        // their bounded per-theme path; built-ins use Shiki's faster new path.
+        includeExplanation: customLanguages.has(name) ? 'tokenType' : undefined,
         transformers: [{
           pre(node) {
             this.addClassToHast(node, 'hljs')

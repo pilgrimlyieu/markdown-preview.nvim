@@ -1,0 +1,61 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: '1.4.5'
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+      - name: Install Neovim
+        run: |
+          curl -fL https://github.com/neovim/neovim/releases/download/v0.10.4/nvim-linux-x86_64.tar.gz -o "$RUNNER_TEMP/nvim.tar.gz"
+          tar -xzf "$RUNNER_TEMP/nvim.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run build-local
+      - run: bun run test
+      - run: bunx playwright-core install --with-deps firefox
+      - run: bun run test:browser
+      - run: bun run package
+      - run: bun run test:install
+      - run: bun run test:runtime
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: markdown-preview-runtime
+          path: dist/markdown-preview.tar.gz*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: markdown-preview-runtime
+          path: dist
+      - name: Publish matching runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node -e 'if (process.env.RELEASE_TAG !== "v" + require("./package.json").version) process.exit(1)'
+          gh release create "$RELEASE_TAG" dist/markdown-preview.tar.gz dist/markdown-preview.tar.gz.sha256 --verify-tag --generate-notes

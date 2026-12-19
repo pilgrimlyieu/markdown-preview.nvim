@@ -1,4 +1,4 @@
-import type MarkdownIt from 'markdown-it'
+import type { MarkdownIt } from 'markdown-it'
 import type { Viz } from '@viz-js/viz'
 import { getFenceRenderer } from './markdown-it-utils'
 import { escape } from './utils'

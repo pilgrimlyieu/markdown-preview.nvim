@@ -12,24 +12,32 @@ Neovim-only and configured entirely from Lua: no VimScript layer, no
 ## Requirements
 
 - Neovim 0.10+
-- [Bun](https://bun.sh) to build the plugin
 - `bun` or `node` on `$PATH` to run the preview server
+- `curl` and `tar` for downloading the prebuilt runtime (included on current Linux, macOS and Windows systems)
 
 ## Installation
 
-`app/lib` and `app/out` are build artefacts and are not committed, so the build
-has to run once after install and after every update.
+GitHub Actions builds and tests a universal JavaScript runtime for each release.
+The plugin downloads it automatically the first time it is needed: no local
+compilation, Bun installation, or `node_modules` is required. Install a published
+tag so its Lua files and runtime match. A checkout of unreleased source needs a
+local development build until the matching release exists.
 
 With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
 {
   "pilgrimlyieu/markdown-preview.nvim",
-  build = "bun install --frozen-lockfile && bun run build-local",
+  version = "*",
+  build = function() require("markdown-preview.install").run() end,
   cmd = { "MarkdownPreview", "MarkdownPreviewStop", "MarkdownPreviewToggle" },
   opts = {},
 }
 ```
+
+The build hook downloads the release during installation and updates, so the
+first preview can open immediately. It performs no compilation. Omitting the
+hook is also supported; the first preview downloads asynchronously.
 
 `opts` is passed straight to `require("markdown-preview").setup()`. Calling
 `setup` is optional — every option has a default.
@@ -52,7 +60,8 @@ leaves `enabled = false` free to disable the spec being replaced:
 {
   "pilgrimlyieu/markdown-preview.nvim",
   name = "markdown-preview",
-  build = "bun install --frozen-lockfile && bun run build-local",
+  version = "*",
+  build = function() require("markdown-preview.install").run() end,
   cmd = { "MarkdownPreview", "MarkdownPreviewStop", "MarkdownPreviewToggle" },
   opts = {},
 }
@@ -278,6 +287,12 @@ become an `<img>` pointing at `https://www.plantuml.com/plantuml`, so the
 diagram source leaves your machine; point `render.uml.server` at your own
 instance to keep it local.
 
+Mermaid uses version 13's current themes and SVG label rendering. Math, icons,
+hand-drawn diagrams, interactions and optional HTML labels load when needed.
+Set `render.maid.htmlLabels = true` for HTML labels. Custom Mermaid settings
+follow its [v13 configuration and migration guide](https://mermaid.js.org/config/migration.html);
+removed settings such as `themeCSS` and iframe `sandbox` are not emulated.
+
 Also available:
 
 - `$…$` and `$$…$$` maths via [KaTeX](https://github.com/KaTeX/KaTeX), with the
@@ -419,7 +434,11 @@ verbosity with `NVIM_MKDP_LOG_LEVEL=debug`.
 
 ## Development
 
+Development requires [Bun](https://bun.sh) and the build dependencies. They are
+not part of the installed runtime.
+
 ```sh
+bun install --frozen-lockfile
 bun run typecheck   # tsc over the server and the page
 bun run build-local # clean, then build app/lib and app/out
 bun run test        # render, route, config and Neovim integration tests
@@ -429,12 +448,15 @@ bun run test:preview # escaping, delayed diagrams and scroll restoration
 bun run test:lifecycle # shared servers, buffer removal, startup and idle cleanup
 bun run test:files   # project roots, directory pages, file limits and resource routes
 bun run test:project # file-tree navigation, refresh, keyboard and display in Firefox
+bun run package    # dist/markdown-preview.tar.gz, excluding node_modules
+bun run test:install # downloads, version matching and installation rollback
+bun run test:runtime # packaged Node/Bun runtime without dependencies
 ```
 
 `build-local` cleans first on purpose: `tsc` never removes stale output, so a
 deleted source would otherwise linger in `app/lib` and still be loadable.
 
-The browser test needs Playwright's Firefox installed once with
+The browser tests include DOM and diagram reuse after edits. The browser test needs Playwright's Firefox installed once with
 `bunx playwright-core install firefox`.
 
 `nvim -u test/init.lua test/test.md` opens a scratch Neovim with the plugin
@@ -448,10 +470,11 @@ lua/markdown-preview/
   config.lua    defaults, merge, and the g:mkdp_config mirror for the server
   preview.lua   per-buffer lifecycle, payloads, refresh and scroll autocmds
   server.lua    editor -> server: job lifecycle and RPC notifications
+  install.lua   matching prebuilt runtime download and installation
   rpc.lua       server -> editor: the entry points the server calls back into
   browser.lua   opening the preview URL
   health.lua    :checkhealth markdown-preview
-src/            the preview server, entered at main.ts, built to app/lib
+src/            the preview server, entered at main.ts, bundled to app/lib/main.js
 app/src/        the preview page, built to app/out
 app/_static/    assets served straight from disk; see app/_static/README.md
 ```

@@ -1,4 +1,4 @@
-import { NeovimClient } from '@chemzqm/neovim'
+import { Neovim } from '@chemzqm/neovim'
 import type { FilePresentation } from './project-contract'
 
 export type BufferId = number | string
@@ -47,5 +47,5 @@ export interface PreviewApp {
 
 export interface PreviewPlugin {
   init: ((app: PreviewApp) => void)
-  nvim: NeovimClient
+  nvim: Neovim
 }

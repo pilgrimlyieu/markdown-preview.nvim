@@ -12,7 +12,10 @@
     ],
     "outDir": "./app/lib",
     "rootDir": "./src",
-    "allowSyntheticDefaultImports": true
+    "allowSyntheticDefaultImports": true,
+    "types": [
+      "node"
+    ]
   },
   "include": [
     "./src"

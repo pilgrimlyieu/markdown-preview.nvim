@@ -9,6 +9,7 @@ local M = {}
 ---@type table<integer, integer> buffer -> latest requested preview identity
 local active = {}
 local next_request_id = 0
+local installing = {}
 
 ---@type table<integer, string> effective cwd at the start of each preview lifetime
 local roots = {}
@@ -68,7 +69,7 @@ end
 
 ---@param bufnr integer
 local function send_refresh(bufnr)
-  if vim.api.nvim_get_current_buf() ~= bufnr then
+  if installing[bufnr] or vim.api.nvim_get_current_buf() ~= bufnr then
     return
   end
   scroll_queued[bufnr] = nil
@@ -77,7 +78,7 @@ end
 
 ---@param bufnr integer
 local function send_scroll(bufnr)
-  if vim.api.nvim_get_current_buf() ~= bufnr then
+  if installing[bufnr] or vim.api.nvim_get_current_buf() ~= bufnr then
     return
   end
   server.notify(bufnr, "sync_scroll", { bufnr = bufnr, data = view(bufnr) })
@@ -189,7 +190,8 @@ end
 ---@param bufnr? integer
 ---@return boolean
 function M.is_active(bufnr)
-  return active[bufnr or vim.api.nvim_get_current_buf()] ~= nil
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  return active[bufnr] ~= nil or installing[bufnr] ~= nil
 end
 
 ---@param bufnr integer
@@ -210,12 +212,27 @@ end
 ---@param bufnr? integer
 function M.open(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if not require("markdown-preview.install").available() then
+    if installing[bufnr] then return end
+    local ticket = {}
+    installing[bufnr] = ticket
+    attach(bufnr)
+    roots[bufnr] = roots[bufnr] or vim.fn.getcwd()
+    require("markdown-preview.install").ensure(function(ok)
+      if installing[bufnr] ~= ticket then return end
+      installing[bufnr] = nil
+      if ok and vim.api.nvim_buf_is_valid(bufnr) then M.open(bufnr)
+      elseif not active[bufnr] then deactivate(bufnr) end
+    end)
+    return
+  end
   if not server.start(bufnr) then
+    if not active[bufnr] then deactivate(bufnr) end
     return
   end
   -- Capture lcd/tcd in the initiating window, before any asynchronous RPC.
   -- Reopening or combine refocus updates the request, not the project root.
-  if not active[bufnr] then
+  if not roots[bufnr] then
     roots[bufnr] = vim.fn.getcwd()
   end
   next_request_id = next_request_id + 1
@@ -229,6 +246,7 @@ end
 function M.stop(bufnr)
   local opts = config.get()
   if opts.combine.enabled and not opts.server.per_buffer then
+    for pending in pairs(installing) do M.close(pending) end
     M.on_server_exit("shared")
     server.stop()
   else
@@ -240,7 +258,12 @@ end
 ---@param bufnr? integer
 function M.close(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if installing[bufnr] then
+    installing[bufnr] = nil
+    roots[bufnr] = nil
+  end
   if not active[bufnr] then
+    deactivate(bufnr)
     return
   end
   server.notify(bufnr, "close_page", { bufnr = bufnr })

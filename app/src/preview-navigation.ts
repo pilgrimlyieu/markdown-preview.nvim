@@ -38,6 +38,7 @@ export class PreviewNavigation {
   private readonly positions = new Map<string, Position>()
   private readonly lifetime = new AbortController()
   private readonly contentObserver: MutationObserver
+  private readonly prepared = new WeakSet<Node>()
   private readonly notice = document.createElement('div')
   private readonly noticeText = document.createElement('span')
 
@@ -58,7 +59,11 @@ export class PreviewNavigation {
     content.addEventListener('click', event => this.onClick(event), { signal })
     content.addEventListener('load', () => this.restoreViewport(), { capture: true, signal })
     // A visible diagram can gain links while unrelated render tasks still wait.
-    this.contentObserver = new MutationObserver(() => this.prepareContent(content))
+    this.contentObserver = new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node instanceof Element && content.contains(node) && !this.prepared.has(node)) this.prepareContent(node)
+      }
+    })
     this.contentObserver.observe(content, { childList: true, subtree: true })
     window.addEventListener('popstate', () => { void this.navigate(new URL(window.location.href), 'pop') }, { signal })
     window.addEventListener('pagehide', () => this.savePosition(), { signal })
@@ -145,6 +150,8 @@ export class PreviewNavigation {
 
   prepareContent(content: ParentNode) {
     prepareLinks(content, this.bufnr, this.documentPath || this.source?.name || null)
+    this.prepared.add(content)
+    for (const child of content.childNodes) this.prepared.add(child)
   }
 
   restoreViewport() {

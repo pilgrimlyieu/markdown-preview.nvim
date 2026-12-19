@@ -1,8 +1,8 @@
-type MarkdownPlugin = (md: import('markdown-it').default, options?: unknown) => void
+type MarkdownPlugin = (md: import('markdown-it').MarkdownIt, options?: unknown) => void
 
 declare module 'markdown-it-emoji' {
   const plugin: MarkdownPlugin
-  export default plugin
+  export const full: MarkdownPlugin
 }
 
 declare module 'markdown-it-task-lists' {
@@ -23,11 +23,6 @@ declare module 'markdown-it-deflist' {
 declare module 'markdown-it-admon' {
   const plugin: MarkdownPlugin
   export default plugin
-}
-
-declare module 'md-it-meta/lib/meta' {
-  const getRender: (md: MarkdownIt, separates: string[][]) => (...args: unknown[]) => boolean | undefined
-  export default getRender
 }
 
 declare module 'katex/dist/contrib/mhchem.mjs' {

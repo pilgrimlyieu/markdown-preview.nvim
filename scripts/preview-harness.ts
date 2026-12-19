@@ -7,11 +7,11 @@ import { fileURLToPath } from 'node:url'
 import { attach } from '@chemzqm/neovim'
 import type { VimValue } from '@chemzqm/neovim'
 
-export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+export const repositoryRoot = process.env.MKDP_TEST_PLUGIN_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 /** Use the public setup/open path, including filetype detection and BufEnter. */
-export async function startPreview(filename: string, options: Record<string, VimValue> = {}, cwd?: string) {
-  assert.ok(fs.existsSync(path.join(repositoryRoot, 'app/out/index.html')), 'run bun run build-local first')
+export async function startPreview(filename: string, options: Record<string, VimValue> = {}, cwd?: string, pluginRoot = repositoryRoot) {
+  assert.ok(fs.existsSync(path.join(pluginRoot, 'app/out/index.html')), 'run bun run build-local first')
   const editor = spawn('nvim', ['--headless', '--embed', '-u', 'NONE', '-i', 'NONE', '-n'], { stdio: 'pipe', cwd })
   // The client calls unpipe() when detaching; Bun's child stdin is only Writable.
   const input = new PassThrough()
@@ -56,7 +56,7 @@ export async function startPreview(filename: string, options: Record<string, Vim
       options.browser = function(url) vim.g.mkdp_test_url = url end
       if options.auto_close == nil then options.auto_close = false end
       require('markdown-preview').setup(options)
-    `, [repositoryRoot, options])
+    `, [pluginRoot, options])
     return { nvim, ...await open(filename), open, stop }
   } catch (error) {
     await stop()

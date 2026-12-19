@@ -1,4 +1,4 @@
-import type MarkdownIt from 'markdown-it'
+import type { MarkdownIt } from 'markdown-it'
 import { plantumlPlaceholder, PlantumlOptions } from './plantuml-placeholder'
 import { getFenceRenderer } from './markdown-it-utils'
 

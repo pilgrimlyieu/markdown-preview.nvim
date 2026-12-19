@@ -1,7 +1,7 @@
 import { constants, type Dirent, type Stats } from 'fs'
 import fs, { type FileHandle } from 'fs/promises'
 import path from 'path'
-import type { NeovimClient } from '@chemzqm/neovim'
+import type { Neovim } from '@chemzqm/neovim'
 
 import type { BufferId, PreviewPayload } from './app-contract'
 import type { DirectoryEntry, DirectoryPage, FilePresentation, ProjectPreview } from './project-contract'
@@ -71,7 +71,7 @@ async function filesystemWork<T>(signal: AbortSignal, work: () => Promise<T>): P
   }
 }
 
-async function context(nvim: NeovimClient, bufnr: BufferId, signal: AbortSignal) {
+async function context(nvim: Neovim, bufnr: BufferId, signal: AbortSignal) {
   if (!/^\d+$/.test(String(bufnr)) || !Number.isSafeInteger(Number(bufnr)) || Number(bufnr) < 1) {
     throw failure('Invalid source buffer.', 'EINVAL')
   }
@@ -128,7 +128,7 @@ function remember(key: string, listing: Listing) {
 }
 
 export async function listProjectDirectory(
-  nvim: NeovimClient, bufnr: BufferId, filename: string,
+  nvim: Neovim, bufnr: BufferId, filename: string,
   options: { offset: number, hidden: boolean, fresh: boolean }, signal: AbortSignal
 ): Promise<DirectoryPage> {
   return filesystemWork(signal, async () => {
@@ -240,7 +240,7 @@ const language = (filename: string) => {
 }
 
 export async function readProjectFile(
-  nvim: NeovimClient, bufnr: BufferId, filename: string, signal: AbortSignal
+  nvim: Neovim, bufnr: BufferId, filename: string, signal: AbortSignal
 ): Promise<ProjectPreview<PreviewPayload>> {
   return filesystemWork(signal, async () => {
     if (!filename) throw failure('Choose a file to preview.', 'EINVAL')
@@ -309,7 +309,7 @@ export async function readProjectFile(
 
 /** The resource itself has the same root checks as its metadata. The caller owns the handle. */
 export async function openProjectResource(
-  nvim: NeovimClient, bufnr: BufferId, filename: string, download: boolean, signal: AbortSignal
+  nvim: Neovim, bufnr: BufferId, filename: string, download: boolean, signal: AbortSignal
 ) {
   return filesystemWork(signal, async () => {
     if (!filename) throw failure('Choose a file to download.', 'EINVAL')

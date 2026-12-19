@@ -14,6 +14,15 @@ import { createMarkdownRenderer } from '../app/src/markdown-renderer'
 import scrollToLine from '../app/src/scroll'
 import type { KatexRenderer } from '../app/src/types'
 
+// Front matter hiding should not depend on a YAML parser or lose source lines.
+for (const closing of ['---', '...']) {
+  const html = createMarkdownRenderer().render(`---\nbroken: [\n${closing}\n# Visible`)
+  assert.doesNotMatch(html, /broken:/)
+  assert.match(html, /data-source-line="3"/)
+}
+assert.match(createMarkdownRenderer().render('---\nnot closed\n# Visible'), /not closed/)
+assert.match(createMarkdownRenderer({ hide_yaml_meta: false }).render('---\ntitle: kept\n---'), /title: kept/)
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(import.meta.url)
 

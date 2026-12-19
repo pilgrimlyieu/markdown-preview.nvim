@@ -1,5 +1,6 @@
-import type MarkdownIt from 'markdown-it'
-import type { RuleInline } from 'markdown-it/lib/parser_inline.mjs'
+import type { MarkdownIt } from 'markdown-it'
+import type { StateInline } from 'markdown-it'
+type RuleInline = (state: StateInline, silent: boolean) => boolean
 
 interface ImageSize {
   ok: boolean

@@ -59,7 +59,7 @@ function M.start(bufnr)
 
   local cmd = command()
   if not cmd then
-    util.error("no preview server found, run `bun install && bun run build-local` in " .. util.root)
+    util.error("no preview server or JS runtime found; install Node or Bun and reopen the preview")
     return false
   end
 
@@ -67,6 +67,7 @@ function M.start(bufnr)
   local server = { channel = 0, ready = false, pending = {} }
   local channel = vim.fn.jobstart(cmd, {
     rpc = true,
+    env = { NVIM_MKDP_APP_ROOT = vim.fs.joinpath(util.root, "app") },
     on_stderr = function(_, data)
       local lines = vim.tbl_filter(function(line)
         return line ~= ""
